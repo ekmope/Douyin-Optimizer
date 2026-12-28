@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Douyin Optimizer
 // @namespace    local.douyin.merged.optimizer.cleaner
-// @version      2026.12.26.01
-// @icon         https://lf1-cdn-tos.bytegoofy.com/goofy/ies/douyin_web/public/favicon.ico
+// @version      2026.12.28.03
+// @icon         data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAALmSURBVHgBxVdLaxNRFP4Sq4u6yCxEcNOM6MKFxSC4EIqZbLoRbLY+KHEjCJZ06UaS/oFG3bmqIPhYtRE3SsukS0VMUReC6KRdKC1iptAWbUyO595MHk1mJjN5tB98mQncO+e7557HvQHYQ2NOWE+liX5gWiwwV5hZZq7TJJWpM2lANCwbtogwiwM0XmPRstW28v0w3ixC2ETAEmDAxTWuuHe38V5YA5489ThRxkNMCNBQ3ffusGsiGTzCEcqfKvyAeXocD/DN6+yY+MmgF3fummRUylRDMXLHz/xMEDYB0QuU1A126TGvwzXxY6CPHhDIpx/5Scseo99GgMDch/ekTF4nRMc6ZUMPxl0ECBhUpuS/HeItIQWHnb4xOAF1IE5hDNvOD8IrlBBwbhSYvAZcGrMfk/sM3HzI6bgBP3BfoRIiLjaEjVVSSpuklbYosbhMcZxo94D+iQyMUwIjlI9OEaWecTAsuXrAXUB4hPD1ozScLv+hIlX2GHISUJsfQYiSOEUZjDrGwJCrbxZfQVEU6ENHuVgcgl+sYFPSDc4CxF6HRzDfbFzs8cJb7vLb6BecBXCTSXCN1wLWkPRzYOYFd5BfeIw19BP2gcd7q1dKVkKvy0BK4Yx7GrbEgBfap2EoJB/11bPrC9jBDL6g33CuA6tNblaPSwFtEHVhIAKEccsLEtpZqNqF9nFTt6EGgpIS7CkTJfiFfTPi4lOPAQvTs7PV5nLlMnGKyv1P/15vDFBv0RzO+4kB2YwMOARiYulNe5cr/5XVMF7a3isw81IGapQbjw8BwjbycKmEeeM7dQRHvzDuc/WCuhDgeiRTVZXy86/tDRe3qvWejecRc2u5Tsx4OpSqGEZSvYjpiasyI0zThFLg7cu+k+/3+RAqDqJdBKBWO5brlhB0EiLOe9zZ5H+Rmln87CryUb2ynWx8+4AuJs040KtZsyeMARrX0bLygIOQKDNuKRUTermeC+aYC8zl1kH/AfsYpWDDoykoAAAAAElFTkSuQmCC
 // @description  抖音界面净化与广告、控件隐藏，视频/直播自动最高画质，直播间弹幕过滤、礼物特效屏蔽、防挂机暂停及顶底栏隐藏开关。
 // @match        https://*.douyin.com/*
 // @grant        GM_registerMenuCommand
@@ -48,11 +48,7 @@
     });
 
     if (typeof GM_registerMenuCommand === 'function') {
-        GM_registerMenuCommand('打开悬浮窗（显示并展开面板）', () => sendCommandToPage('showPanel'));
-        GM_registerMenuCommand('显示 ☰ 悬浮球（不展开面板）', () => sendCommandToPage('showBall'));
-        GM_registerMenuCommand('隐藏 ☰ 悬浮球', () => sendCommandToPage('hideBall'));
-        GM_registerMenuCommand('清空已保存的隐藏规则', () => sendCommandToPage('clearRules'));
-        GM_registerMenuCommand('整理重复的抖音隐藏规则', () => sendCommandToPage('compactRules'));
+        GM_registerMenuCommand('显示悬浮球', () => sendCommandToPage('showBall'));
     }
 
     let coreReady = false;
@@ -3507,7 +3503,10 @@
           && captionLaneCompatible(a.caption.shape.lane, b.caption.shape.lane));
         const sameIcon = Boolean(a.caption?.shape?.icon && b.caption?.shape?.icon
           && a.icon && b.icon && a.icon === b.icon);
-        return sameIcon ? 0.985 : exactSlot && sameLane ? 0.97 : sameLane ? 0.93 : 0.88;
+        if (sameIcon) return 0.985;
+        if (exactSlot && sameLane) return 0.97;
+        if (sameLane) return 0.93;
+        return 0.88;
       }
       if (!sameRailSide(a, b) && !(isDynamicCaptionControl(a) && isDynamicCaptionControl(b))) return 0;
       // A matching icon or stable command name identifies the control across
@@ -4614,20 +4613,6 @@
 
   function startRightRuleEnforcer() {
     startCssHideEngine();
-  }
-
-  function restoreAll() {
-    for (const candidate of state.candidates.values()) showCandidate(candidate);
-    for (const rule of state.rules) rule.enabled = false;
-    state.unmatchedRules = [];
-    state.staleUnmatchedRules = [];
-    state.pendingDynamicRules = [];
-    cancelRuleRepair();
-    state.repairRound = 0;
-    saveRules();
-    refreshDynamicTracking();
-    renderPanel();
-    scheduleScan(0);
   }
 
   function scan(mode = 'full') {
@@ -6199,22 +6184,6 @@
       } else {
         scheduleScan(0);
       }
-    },
-    hideFloatingWindow() {
-      hideUi();
-    },
-    clearSavedRulesCommand() {
-      previewShowAll = false;
-      invalidateRestoreSnapshot();
-      state.rules = [];
-      saveRules();
-      restoreAll();
-    },
-    compactRulesCommand() {
-      const removed = compactCurrentRules();
-      scheduleScan(0);
-      showToast(removed ? '已合并 ' + removed + ' 条重复规则' : '没有发现可合并的重复规则');
-      return removed;
     }
   };
 })();
@@ -6229,9 +6198,46 @@
     // =========================================================================
     // 直播功能配置
     // =========================================================================
+    const DEFAULT_LIVE_QUALITY_ORDER = ['origin', 'fhd', 'uhd', 'hd', 'sd', 'ld', 'ao'];
+    function liveQualityTextRank(text) {
+        if (text.includes('原画')) return 6;
+        if (text.includes('1440P') || text.toLowerCase().includes('2k')) return 5;
+        if (text.includes('蓝光') || text.includes('4K')) return 4;
+        if (text.includes('超清')) return 3;
+        if (text.includes('高清')) return 2;
+        if (text.includes('标清')) return 1;
+        return 0;
+    }
+    function pickBestLiveQuality(qualities, failedSet, preferOrder) {
+        const avail = (qualities || []).filter(q => q && q !== 'auto' && q !== 'abr_auto' && !failedSet.has(q));
+        for (const key of preferOrder) {
+            if (avail.includes(key)) return key;
+        }
+        avail.sort((a, b) => (LIVE_QUALITY_RANK[b] || 0) - (LIVE_QUALITY_RANK[a] || 0));
+        return avail[0] || null;
+    }
+    function findBestLiveQualityOption(rootEl, rankFn) {
+        if (!rootEl || typeof rootEl.querySelector !== 'function') return null;
+        const container = rootEl.querySelector('[data-e2e="quality-selector"]');
+        if (!container || !container.children.length) return null;
+        const btn = rootEl.querySelector('[data-e2e="quality"]');
+        const btnText = (btn && btn.textContent || '').trim();
+        const items = Array.from(container.children).map(el => {
+            const label = (el.textContent || '').trim();
+            const tips = el.firstElementChild;
+            const hasBadge = !!(tips && tips.children.length > 1);
+            return { el, label, hasBadge };
+        }).filter(it => it.label && !it.label.startsWith('自动') && !it.hasBadge);
+        if (!items.length) return null;
+        items.sort((a, b) => rankFn(b.label) - rankFn(a.label));
+        const best = items[0];
+        const alreadyCurrent = !!(btnText && (btnText === best.label || (best.label.startsWith(btnText) && !btnText.includes('自动'))));
+        return { label: best.label, el: best.el, alreadyCurrent };
+    }
+
     const LIVE_CONFIG = {
         autoQuality: true,            // 功能1：直播间自动切换最高画质
-        preferQualityOrder: ['origin', 'fhd', 'uhd', 'hd', 'sd', 'ld', 'ao'], // 官方等级：原画 > 1440P > 蓝光 > 超清 > 高清 > 标清
+        preferQualityOrder: DEFAULT_LIVE_QUALITY_ORDER, // 官方等级：原画 > 1440P > 蓝光 > 超清 > 高清 > 标清
         respectManualQuality: true,   // 用户在菜单手动选画质后，当前直播间不再强行覆盖
         closeGiftDanmaku: true,       // 功能2：默认关闭「送礼信息」和「福袋口令」（弹幕口令）
         blockGiftEffect: true,        // 功能3：默认开启「屏蔽礼物特效」
@@ -6296,7 +6302,6 @@
         let manualOverrideRoom = null;      // 记录用户手动选择的房间
         let internalClick = false;          // 标记脚本自身触发的 DOM click
         let lastAttemptAt = 0;
-        let lastSwitchedRoom = '';
         const failedQualities = new Set();  // 本房间内切换失败/不支持的档位，自动降档尝试次高
         let currentRoomTracked = '';
 
@@ -6333,58 +6338,23 @@
             return { player, plugin, info: info || {} };
         }
 
-        function pickBestAvailable(qualities) {
-            const avail = (qualities || []).filter(q => q && q !== 'auto' && q !== 'abr_auto' && !failedQualities.has(q));
-            for (const key of LIVE_CONFIG.preferQualityOrder) {
-                if (avail.includes(key)) return key;
-            }
-            // 未知新画质键时按官方 rank 兜底
-            avail.sort((a, b) => (LIVE_QUALITY_RANK[b] || 0) - (LIVE_QUALITY_RANK[a] || 0));
-            return avail[0] || null;
-        }
-
         // DOM 兜底切换：菜单收起时 class 为 display:none，但直接 .click() 子节点依然会触发 React onClick
         function tryDomSwitch() {
-            const container = document.querySelector('[data-e2e="quality-selector"]');
-            if (!container || !container.children.length) return false;
-
-            const btn = document.querySelector('[data-e2e="quality"]');
-            const btnText = (btn && btn.textContent || '').trim();
-
-            // 解析候选项并跳过带拦截角标（登录引导/活动标签）的项
-            const items = Array.from(container.children).map(el => {
-                const label = (el.textContent || '').trim();
-                const tips = el.firstElementChild;
-                const hasBadge = !!(tips && tips.children.length > 1); // 官方 labelJSX 仅在 M(e) 拦截时渲染
-                return { el, label, hasBadge };
-            }).filter(it => it.label && !it.label.startsWith('自动') && !it.hasBadge);
-
-            if (!items.length) return false;
-
-            const rankOfLabel = (text) => {
-                if (text.includes('原画')) return 6;
-                if (text.includes('1440P') || text.toLowerCase().includes('2k')) return 5;
-                if (text.includes('蓝光') || text.includes('4K')) return 4;
-                if (text.includes('超清')) return 3;
-                if (text.includes('高清')) return 2;
-                if (text.includes('标清')) return 1;
+            if (!isLiveRouteOnly()) return false;
+            const rankRoom = (text) => {
+                const base = liveQualityTextRank(text);
+                if (base) return base;
                 const m = text.match(/\d+/);
                 return m ? 0.5 + Math.min(Number(m[0]), 5000) / 100000 : 0;
             };
-
-            items.sort((a, b) => rankOfLabel(b.label) - rankOfLabel(a.label));
-            const best = items[0];
-
-            // 如果顶部按钮非“自动”且已显示目标画质文本，则不重复点击
-            if (btnText === best.label || (best.label.startsWith(btnText) && btnText && !btnText.includes('自动'))) {
-                return true;
-            }
-
+            const opt = findBestLiveQualityOption(document, rankRoom);
+            if (!opt) return false;
+            if (opt.alreadyCurrent) return true;
             internalClick = true;
             try {
-                best.el.click();
-                persistQualityPreferenceByLabel(best.label);
-                liveLog(`（DOM 兜底）已切换至画质：${best.label}`);
+                opt.el.click();
+                persistQualityPreferenceByLabel(opt.label);
+                liveLog(`（DOM 兜底）已切换至画质：${opt.label}`);
                 return true;
             } finally {
                 internalClick = false;
@@ -6401,7 +6371,6 @@
             const roomKey = getCurrentRoomKey();
             if (roomKey !== currentRoomTracked) {
                 currentRoomTracked = roomKey;
-                lastSwitchedRoom = '';
                 failedQualities.clear(); // 新房间清空上一房间失败档位记录，立即重新尝试最优档
                 lastAttemptAt = 0;
             }
@@ -6414,7 +6383,7 @@
             const apiObj = getPluginAndInfo();
             if (apiObj && apiObj.info && Array.isArray(apiObj.info.qualities) && apiObj.info.qualities.length) {
                 const { plugin, info } = apiObj;
-                const bestKey = pickBestAvailable(info.qualities);
+                const bestKey = pickBestLiveQuality(info.qualities, failedQualities, LIVE_CONFIG.preferQualityOrder);
                 if (!bestKey) return;
 
                 const isAbrOpen = !!info.isAbrOpen;
@@ -6443,7 +6412,6 @@
                     // 显式调用 switchAbr(false) 兼容部分旧版实现。
                     if (typeof plugin.switchAbr === 'function') plugin.switchAbr(false);
                     persistQualityPreference(bestKey);
-                    lastSwitchedRoom = roomKey;
                     liveLog(`请求切换直播画质至 ${LIVE_QUALITY_LABELS[bestKey] || bestKey} (${bestKey})`);
                 } catch (err) {
                     liveLog('调用播放器画质接口异常，尝试 DOM 兜底：' + err.message);
@@ -6902,8 +6870,8 @@
                 const shared = CleanerModule.getActiveVideoElement();
                 if (shared && shared.isConnected) return shared;
             }
-            const isStageVisible = (v) => {
-                const r = v.getBoundingClientRect();
+            const isStageVisible = (v, knownRect) => {
+                const r = knownRect || v.getBoundingClientRect();
                 if (r.width >= 120 && r.height >= 120) return r.top < window.innerHeight && r.bottom > 0;
                 const stage = v.closest('.xg-video-container, .douyin-player-video-container, .xgplayer, .douyin-player');
                 const sr = stage && stage.getBoundingClientRect();
@@ -6912,15 +6880,15 @@
             const feedActive = document.querySelector('[data-e2e="feed-active-video"] video');
             if (feedActive && isStageVisible(feedActive)) return feedActive;
 
-            const candidates = Array.from(document.querySelectorAll('video'))
-                .filter(v => !v.closest('[class*="PreCreatePlayer"]') && isStageVisible(v))
-                .map(v => {
-                    const r = v.getBoundingClientRect();
-                    const w = r.width >= 120 ? r.width : (v.parentElement?.getBoundingClientRect().width || r.width);
-                    const h = r.height >= 120 ? r.height : (v.parentElement?.getBoundingClientRect().height || r.height);
-                    return { v, area: w * h, hasXgId: v.hasAttribute('data-xgplayerid') };
-                })
-                .filter(item => item.area >= 120 * 120 && !/uuu_265\.mp4/.test(item.v.src || ''));
+            const candidates = [];
+            for (const v of Array.from(document.querySelectorAll('video'))) {
+                if (v.closest('[class*="PreCreatePlayer"]')) continue;
+                const r = v.getBoundingClientRect();
+                if (!isStageVisible(v, r)) continue;
+                const w = r.width >= 120 ? r.width : (v.parentElement?.getBoundingClientRect().width || r.width);
+                const h = r.height >= 120 ? r.height : (v.parentElement?.getBoundingClientRect().height || r.height);
+                if (w * h >= 120 * 120 && !/uuu_265\.mp4/.test(v.src || '')) candidates.push({ v, area: w * h, hasXgId: v.hasAttribute('data-xgplayerid') });
+            }
             candidates.sort((a, b) => (b.hasXgId - a.hasXgId) || (b.area - a.area));
             return candidates.length ? candidates[0].v : null;
         }
@@ -7103,10 +7071,342 @@
     }
 
 
+    const PLAYER_REF_KEYS = ['player', 'playerInstance', 'current', 'value', 'instance', 'videoPlayer'];
+
+    const FEED_LIVE_QUALITY_CONFIG = {
+        autoQuality: true,
+        preferQualityOrder: DEFAULT_LIVE_QUALITY_ORDER,
+        debugLog: false
+    };
+
+    function initFeedLiveQuality() {
+        if (!FEED_LIVE_QUALITY_CONFIG.autoQuality) return () => {};
+        let disposed = false;
+        const stateByVideo = new WeakMap();
+        const pluginCache = new WeakMap();
+        const activeVideos = new Set();
+        const timers = new Set();
+        let cachedRegistry = null;
+        let lastRegistrySearchAt = 0;
+        let unsubscribeNav = null;
+        let internalDomClick = false;
+
+        function flog(msg) { if (FEED_LIVE_QUALITY_CONFIG.debugLog) liveLog('[推荐直播画质] ' + msg); }
+
+        function isNonLiveRoute() {
+            try { if (typeof __isLiveRoutePath === 'function') return !__isLiveRoutePath(); } catch (_) {}
+            try { return location.hostname !== 'live.douyin.com' && !location.pathname.startsWith('/root/live') && !location.pathname.startsWith('/live/'); } catch (_) { return true; }
+        }
+
+        function trackTimeout(fn, ms) {
+            const t = setTimeout(() => { timers.delete(t); if (!disposed) fn(); }, ms);
+            timers.add(t);
+        }
+
+        function baseStreamKey(url) {
+            const s = String(url || '');
+            try { return s.split('?')[0].replace(/_(origin|fhd|uhd|hd|sd|ld|ao)(?=\.|\/|$)/gi, '_Q'); } catch (_) { return s; }
+        }
+
+        function stateOf(v) {
+            let st = stateByVideo.get(v);
+            if (!st) {
+                st = { failed: new Set(), lastAttemptAt: 0, backoffUntil: 0, manualOverride: false, giveUp: false, targetKey: '', expectedQuality: '', escalateCount: 0, streamBase: '', lastDiscAt: 0 };
+                stateByVideo.set(v, st);
+            }
+            return st;
+        }
+
+        function validLivePlugin(player) {
+            try {
+                if (!player || typeof player.getPlugin !== 'function') return null;
+                const plugin = player.getPlugin('liveStream');
+                if (!plugin || plugin.hasDestroyed) return null;
+                if (typeof plugin.getQualityInfo !== 'function' || typeof plugin.handleChangeQuality !== 'function') return null;
+                return plugin;
+            } catch (_) { return null; }
+        }
+
+        function collectPlayersFromObj(obj, out, depth, seen) {
+            if (!obj || (typeof obj !== 'object' && typeof obj !== 'function') || depth > 2 || seen.has(obj)) return;
+            seen.add(obj);
+            try {
+                if (typeof obj.getPlugin === 'function') { out.push(obj); return; }
+                if (typeof obj.getPlayer === 'function') {
+                    try { const p = obj.getPlayer(); if (p && typeof p.getPlugin === 'function') { out.push(p); return; } } catch (_) {}
+                }
+                for (const k of PLAYER_REF_KEYS) {
+                    if (obj[k] && typeof obj[k] === 'object') collectPlayersFromObj(obj[k], out, depth + 1, seen);
+                }
+            } catch (_) {}
+        }
+
+        function playerOwnsVideo(player, plugin, v, hostEl) {
+            try {
+                const lp = (plugin && (plugin._player || plugin.player)) || player;
+                if (lp) {
+                    if (lp.video === v || lp.media === v || lp._video === v) return true;
+                    if (lp.media && lp.media.video === v) return true;
+                }
+                if (player && player.video === v) return true;
+                const roots = [player && player.root, lp && lp.root];
+                for (const r of roots) {
+                    if (r && typeof r.contains === 'function' && r.contains(v) && r.querySelectorAll('video').length === 1) return true;
+                }
+                return !!(hostEl && hostEl.querySelectorAll('video').length === 1);
+            } catch (_) { return false; }
+        }
+
+        function matchPluginOnFiber(f, v, hostEl) {
+            const cands = [];
+            const seen = new Set();
+            if (f.memoizedProps) {
+                collectPlayersFromObj(f.memoizedProps, cands, 0, seen);
+                collectPlayersFromObj(f.memoizedProps.value, cands, 1, seen);
+            }
+            if (f.stateNode) collectPlayersFromObj(f.stateNode, cands, 1, seen);
+            let hook = f.memoizedState;
+            for (let hi = 0; hook && hi < 25; hi++, hook = hook.next) {
+                collectPlayersFromObj(hook.memoizedState, cands, 1, seen);
+            }
+            const domState = f.stateNode && f.stateNode.nodeType === 1 ? f.stateNode : null;
+            const localDomHost = domState && domState.contains(v) && domState.querySelectorAll('video').length === 1 ? domState : hostEl;
+            for (const p of cands) {
+                const plugin = validLivePlugin(p);
+                if (plugin && playerOwnsVideo(p, plugin, v, localDomHost)) return { player: p, plugin };
+            }
+            return null;
+        }
+
+        function findViaFiber(v, hostEl) {
+            try {
+                const startNodes = [v, hostEl, v.closest && v.closest('xg-video-container'), hostEl && hostEl.parentElement].filter(Boolean);
+                for (const n of startNodes) {
+                    const fk = Object.keys(n).find(k => k.startsWith('__reactFiber$'));
+                    if (!fk) continue;
+                    for (let f = n[fk], d = 0; f && d < 80; d++, f = f.return) {
+                        const hit = matchPluginOnFiber(f, v, hostEl);
+                        if (hit) return hit;
+                    }
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        function findRegistryFromWebpack() {
+            if (cachedRegistry) return cachedRegistry;
+            const now = Date.now();
+            if (now - lastRegistrySearchAt < 15000) return null;
+            lastRegistrySearchAt = now;
+            try {
+                const w = pageWindow || window;
+                const chunkArr = w.webpackChunkdouyin_web;
+                if (!Array.isArray(chunkArr) || typeof chunkArr.push !== 'function') return null;
+                let req = null;
+                const fakeId = 987654321;
+                chunkArr.push([[fakeId], { __dyOptFeedQNoop: function () {} }, function (r) { req = r; return 0; }]);
+                if (!req || !req.c) return null;
+                const mods = Object.values(req.c);
+                for (let i = 0; i < mods.length; i++) {
+                    const exp = mods[i] && mods[i].exports;
+                    if (!exp || typeof exp !== 'object') continue;
+                    if (typeof exp.getAllPlayer === 'function') { cachedRegistry = exp; return exp; }
+                    for (const k of Object.keys(exp)) {
+                        const sub = exp[k];
+                        if (sub && typeof sub === 'object' && typeof sub.getAllPlayer === 'function') { cachedRegistry = sub; return sub; }
+                    }
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        function findViaRegistry(v) {
+            try {
+                const reg = findRegistryFromWebpack();
+                if (!reg) return null;
+                const list = reg.getAllPlayer();
+                if (!Array.isArray(list)) return null;
+                for (const p of list) {
+                    if (!p) continue;
+                    const owns = p.video === v || (p.root && typeof p.root.contains === 'function' && p.root.contains(v) && p.root.querySelectorAll('video').length === 1);
+                    if (!owns) continue;
+                    const plugin = validLivePlugin(p);
+                    if (plugin) return { player: p, plugin };
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        function getPluginForVideo(v, hostEl) {
+            try {
+                const cached = pluginCache.get(v);
+                if (cached && cached.plugin && !cached.plugin.hasDestroyed) {
+                    const testPlugin = validLivePlugin(cached.player);
+                    if (testPlugin === cached.plugin) return cached;
+                }
+            } catch (_) {}
+            const found = findViaFiber(v, hostEl) || findViaRegistry(v);
+            if (found) { pluginCache.set(v, found); return found; }
+            pluginCache.delete(v);
+            return null;
+        }
+
+        function tryScopedDomSwitch(v) {
+            try {
+                const host = (v.closest && v.closest('.xgplayer')) || v.parentElement;
+                if (!host) return false;
+                const opt = findBestLiveQualityOption(host, liveQualityTextRank);
+                if (!opt) return false;
+                if (opt.alreadyCurrent) return true;
+                internalDomClick = true;
+                try { opt.el.click(); } finally { internalDomClick = false; }
+                return true;
+            } catch (_) { return false; }
+        }
+
+        function isCardVisibleCandidate(v) {
+            try {
+                if (!v || !v.isConnected) return false;
+                if (v.closest && v.closest('[class*="PreCreatePlayer"]')) return false;
+                return viewportVisibleArea(v) > 0;
+            } catch (_) { return false; }
+        }
+
+        function checkVideo(v, now) {
+            const st = stateOf(v);
+            if (st.manualOverride || st.giveUp || now < st.backoffUntil || now - st.lastAttemptAt < 6000) return;
+            const hostEl = (v.closest && v.closest('.xgplayer')) || v.parentElement || v;
+            const found = getPluginForVideo(v, hostEl);
+            if (!found) return;
+            const { plugin } = found;
+            let info = null;
+            try { info = plugin.getQualityInfo() || {}; } catch (_) { return; }
+            const qualities = Array.isArray(info.qualities) ? info.qualities : [];
+            if (!qualities.length) return;
+
+            const sBase = baseStreamKey(v.currentSrc || v.src || (plugin._player && plugin._player.src) || '');
+            if (st.streamBase && sBase && st.streamBase !== sBase) {
+                // 同一 <video> 切到了另一个直播流：重置本卡状态
+                st.failed.clear();
+                st.manualOverride = false;
+                st.giveUp = false;
+                st.escalateCount = 0;
+                st.expectedQuality = '';
+                st.backoffUntil = 0;
+            }
+            if (sBase) st.streamBase = sBase;
+
+            // 外部手动改档或官方降级识别（冷却期外）
+            if (st.expectedQuality && !info.isAbrOpen && info.manulQuality && info.manulQuality !== st.expectedQuality) {
+                st.expectedQuality = '';
+                st.backoffUntil = now + 30000;
+                st.escalateCount += 1;
+                if (st.escalateCount >= 3) st.giveUp = true;
+                return;
+            }
+            if (st.expectedQuality && info.isAbrOpen) {
+                // 外部切回「自动」或 ABR 被重新开启：按外部偏好退避处理
+                st.expectedQuality = '';
+                st.backoffUntil = now + 30000;
+                st.escalateCount += 1;
+                if (st.escalateCount >= 3) st.giveUp = true;
+                return;
+            }
+
+            const bestKey = pickBestLiveQuality(qualities, st.failed, FEED_LIVE_QUALITY_CONFIG.preferQualityOrder);
+            if (!bestKey) return;
+            if (!info.isAbrOpen && (info.manulQuality === bestKey || (!info.manulQuality && info.realCurrentQuality === bestKey))) {
+                st.escalateCount = 0;
+                return;
+            }
+
+            st.lastAttemptAt = now;
+            st.targetKey = bestKey;
+            st.expectedQuality = bestKey;
+            try {
+                plugin.handleChangeQuality(bestKey, (res) => {
+                    if (disposed) return;
+                    if (res && res.success === false && !res.sameQuality) {
+                        st.failed.add(bestKey);
+                        st.lastAttemptAt = 0;
+                        st.expectedQuality = '';
+                    }
+                });
+                if (typeof plugin.switchAbr === 'function') { try { plugin.switchAbr(false); } catch (_) {} }
+                flog('已请求内嵌直播切换画质：' + bestKey);
+                // 4.5s 后核实真实档位是否切到位，未到位则记失败尝试次高
+                trackTimeout(() => {
+                    try {
+                        if (disposed || st.manualOverride || st.giveUp) return;
+                        if (!plugin || plugin.hasDestroyed || st.targetKey !== bestKey) return;
+                        const cur = plugin.getQualityInfo() || {};
+                        const realOk = cur.realCurrentQuality && cur.realCurrentQuality === bestKey && !cur.isAbrOpen;
+                        const manualOk = !cur.isAbrOpen && cur.manulQuality === bestKey;
+                        if (!realOk && !manualOk) {
+                            st.failed.add(bestKey);
+                            st.lastAttemptAt = 0;
+                        }
+                    } catch (_) {}
+                }, 4500);
+            } catch (_) {
+                st.expectedQuality = '';
+                tryScopedDomSwitch(v);
+            }
+        }
+
+        function tick() {
+            if (disposed) return;
+            if (!isNonLiveRoute()) { activeVideos.clear(); return; }
+            const now = Date.now();
+            activeVideos.clear();
+            try {
+                const list = document.querySelectorAll('video');
+                for (let i = 0; i < list.length; i++) {
+                    const v = list[i];
+                    if (!isCardVisibleCandidate(v)) continue;
+                    activeVideos.add(v);
+                    checkVideo(v, now);
+                }
+            } catch (_) {}
+        }
+
+        function onDocClick(e) {
+            if (internalDomClick || !e.target || !e.target.closest) return;
+            const sel = e.target.closest('[data-e2e="quality-selector"]');
+            if (!sel) return;
+            for (const v of activeVideos) {
+                const host = (v.closest && v.closest('.xgplayer')) || v.parentElement;
+                if (host && host.contains(sel)) {
+                    const st = stateOf(v);
+                    st.manualOverride = true;
+                    st.expectedQuality = '';
+                }
+            }
+        }
+
+        document.addEventListener('click', onDocClick, true);
+        try { if (typeof __subscribeNavigation === 'function') unsubscribeNav = __subscribeNavigation(() => { tick(); }); } catch (_) {}
+        const timer = setInterval(tick, 1500);
+        tick();
+
+        return () => {
+            if (disposed) return;
+            disposed = true;
+            clearInterval(timer);
+            for (const t of timers) clearTimeout(t);
+            timers.clear();
+            document.removeEventListener('click', onDocClick, true);
+            if (typeof unsubscribeNav === 'function') { try { unsubscribeNav(); } catch (_) {} }
+            activeVideos.clear();
+        };
+    }
+
     return {
         LIVE_CONFIG,
         VOD_CONFIG,
+        FEED_LIVE_QUALITY_CONFIG,
         initVodPage,
+        initFeedLiveQuality,
         initLiveQuality,
         initLiveDanmakuFilter,
         initLiveGiftEffectBlock,
@@ -7119,8 +7419,15 @@
         function isLiveContext() {
             try {
                 if (__isLiveRoutePath()) return true;
-                if (document.querySelector('[data-e2e="living-container"]') || document.querySelector('[data-e2e="quality-selector"]')) return true;
-                return false;
+                // 非直播间路由：仅在全局存在未销毁的直播房间播放器插件与房间信息（弹层直播间）时才算直播语境，
+                // 避免推荐页内嵌直播卡里的 quality-selector / living-container DOM 把推荐页误判为直播间。
+                const store = (typeof pageWindow !== "undefined" && pageWindow.__STORE__) || window.__STORE__;
+                const p = store && store.playerStore && store.playerStore.playerInstance;
+                if (!p || typeof p.getPlugin !== "function") return false;
+                const plugin = p.getPlugin("liveStream");
+                if (!plugin || plugin.hasDestroyed || typeof plugin.getQualityInfo !== "function") return false;
+                const ri = store.roomStore && store.roomStore.roomInfo;
+                return !!(ri && (ri.roomId || ri.id_str));
             } catch (_) { return false; }
         }
         const getRoomKey = () => {
@@ -7150,58 +7457,283 @@
             };
         }
 
+        // 推荐页内嵌直播切浏览器后台标签页继续播放（可见性实例属性视图隔离 + 窄域 pause 门控 + 低频流存活核对）
+        function viewportVisibleArea(v) {
+            try {
+                const r = v && v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+                if (!r || r.width < 200 || r.height < 150) return 0;
+                const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                if (vh <= 0) return 0;
+                const overlapH = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+                return overlapH >= r.height * 0.3 ? overlapH * r.width : 0;
+            } catch (_) { return 0; }
+        }
+
+        const feedLiveConfig = { bgPlay: true };
+        function initFeedLiveBgPlayGuard() {
+            if (!feedLiveConfig.bgPlay) return () => {};
+            let stopped = false;
+            let targetVideo = null;
+            let spoofActive = false;
+            let lastPointerDownAt = 0;
+            let lastPointerVideoEl = null;
+            let allowPauseUntil = 0;
+            const manualPaused = new WeakSet();
+            const lastResumeAt = new WeakMap();
+            const resumeCount = new WeakMap();
+            const extraTimers = new Set();
+
+            function findProtoGetter(prop) {
+                let obj = document;
+                while (obj) {
+                    const d = Object.getOwnPropertyDescriptor(obj, prop);
+                    if (d && typeof d.get === 'function') return d.get;
+                    obj = Object.getPrototypeOf(obj);
+                }
+                return null;
+            }
+            const nativeHiddenGet = findProtoGetter('hidden');
+            const nativeVisGet = findProtoGetter('visibilityState');
+            const hadOwnHidden = Object.prototype.hasOwnProperty.call(document, 'hidden');
+            const ownHiddenDesc = hadOwnHidden ? Object.getOwnPropertyDescriptor(document, 'hidden') : null;
+            const hadOwnVis = Object.prototype.hasOwnProperty.call(document, 'visibilityState');
+            const ownVisDesc = hadOwnVis ? Object.getOwnPropertyDescriptor(document, 'visibilityState') : null;
+
+            function isReallyHidden() {
+                try {
+                    if (nativeHiddenGet) return !!nativeHiddenGet.call(document);
+                    if (nativeVisGet) return nativeVisGet.call(document) === 'hidden';
+                } catch (_) {}
+                return false;
+            }
+
+            function setSpoof(on) {
+                const next = !!on;
+                if (spoofActive === next) return;
+                try {
+                    if (next) {
+                        Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+                        Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+                    } else {
+                        if (hadOwnHidden && ownHiddenDesc) Object.defineProperty(document, 'hidden', ownHiddenDesc);
+                        else delete document.hidden;
+                        if (hadOwnVis && ownVisDesc) Object.defineProperty(document, 'visibilityState', ownVisDesc);
+                        else delete document.visibilityState;
+                    }
+                    spoofActive = next;
+                } catch (_) {}
+            }
+
+            function isLiveLikeVideo(v) {
+                try {
+                    if (!v || !v.isConnected) return false;
+                    if (isFinite(v.duration)) return false; // 直播流 duration 为 Infinity，排除点播与未挂载流预加载占位
+                    return true;
+                } catch (_) { return false; }
+            }
+
+            function findBestPlayingLive() {
+                let best = null, bestScore = 0;
+                try {
+                    const list = document.querySelectorAll('video');
+                    for (let i = 0; i < list.length; i++) {
+                        const v = list[i];
+                        if (!isLiveLikeVideo(v) || v.paused || v.readyState < 2 || manualPaused.has(v)) continue;
+                        const score = viewportVisibleArea(v);
+                        if (score > bestScore) { bestScore = score; best = v; }
+                    }
+                } catch (_) {}
+                return best;
+            }
+
+            function tryResume(v) {
+                if (!v || manualPaused.has(v) || Date.now() < allowPauseUntil) return;
+                const now = Date.now();
+                const last = lastResumeAt.get(v) || 0;
+                if (now - last < 1500) return;
+                const cnt = resumeCount.get(v) || 0;
+                if (cnt >= 5) return;
+                lastResumeAt.set(v, now);
+                resumeCount.set(v, cnt + 1);
+                try { const p = v.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (_) {}
+            }
+
+            function tick() {
+                if (stopped) return;
+                try {
+                    if (isLiveRouteOnly()) {
+                        targetVideo = null;
+                        setSpoof(false);
+                        return;
+                    }
+                    const best = findBestPlayingLive();
+                    if (best) {
+                        targetVideo = best;
+                        resumeCount.set(best, 0);
+                    } else if (targetVideo) {
+                        if (!isLiveLikeVideo(targetVideo) || viewportVisibleArea(targetVideo) <= 0 || manualPaused.has(targetVideo)) {
+                            targetVideo = null;
+                        } else if (!isReallyHidden() && targetVideo.paused) {
+                            // 前台下用户或正常切流导致暂停，立即放弃保护并还原原生可见性
+                            targetVideo = null;
+                        }
+                    }
+                    const wantSpoof = !!(targetVideo && !manualPaused.has(targetVideo) && isLiveLikeVideo(targetVideo));
+                    setSpoof(wantSpoof);
+                    if (wantSpoof && targetVideo && targetVideo.paused) tryResume(targetVideo);
+                } catch (_) {}
+            }
+
+            function onDocPointerDown(e) {
+                lastPointerDownAt = Date.now();
+                lastPointerVideoEl = null;
+                try {
+                    const host = e.target && e.target.closest ? (e.target.closest('.xgplayer') || e.target.closest('video')) : null;
+                    if (host) lastPointerVideoEl = host.tagName === 'VIDEO' ? host : host.querySelector('video');
+                } catch (_) {}
+            }
+
+            function onPauseEvent(e) {
+                const v = e.target;
+                if (!v || v.tagName !== 'VIDEO') return;
+                if (v === targetVideo && Date.now() - lastPointerDownAt < 900 && (!lastPointerVideoEl || lastPointerVideoEl === v)) {
+                    manualPaused.add(v);
+                    targetVideo = null;
+                    setSpoof(false);
+                }
+            }
+
+            function onPlayEvent(e) {
+                const v = e.target;
+                if (v && manualPaused.has(v)) manualPaused.delete(v);
+            }
+
+            function onVisChange() {
+                for (const ms of [80, 300]) {
+                    const t = setTimeout(() => { extraTimers.delete(t); tick(); }, ms);
+                    extraTimers.add(t);
+                }
+            }
+
+            const origPause = HTMLMediaElement.prototype.pause;
+            const wrappedPause = function (...args) {
+                try {
+                    if (this === targetVideo && isReallyHidden() && !manualPaused.has(this) && Date.now() > allowPauseUntil) return;
+                } catch (_) {}
+                return origPause.apply(this, args);
+            };
+            HTMLMediaElement.prototype.pause = wrappedPause;
+
+            const msObj = navigator.mediaSession || null;
+            const origSetAction = msObj && typeof msObj.setActionHandler === 'function' ? msObj.setActionHandler.bind(msObj) : null;
+            const wrappedSetAction = origSetAction ? function (action, handler) {
+                if (action === 'pause' && typeof handler === 'function') {
+                    return origSetAction(action, function (...a) {
+                        allowPauseUntil = Date.now() + 1200;
+                        if (targetVideo) { manualPaused.add(targetVideo); targetVideo = null; setSpoof(false); }
+                        return handler.apply(this, a);
+                    });
+                }
+                return origSetAction(action, handler);
+            } : null;
+            if (wrappedSetAction) { try { msObj.setActionHandler = wrappedSetAction; } catch (_) {} }
+
+            document.addEventListener('pointerdown', onDocPointerDown, true);
+            window.addEventListener('pause', onPauseEvent, true);
+            window.addEventListener('play', onPlayEvent, true);
+            document.addEventListener('visibilitychange', onVisChange, true);
+            const timer = setInterval(tick, 1200);
+            tick();
+
+            return () => {
+                if (stopped) return;
+                stopped = true;
+                clearInterval(timer);
+                for (const t of extraTimers) clearTimeout(t);
+                extraTimers.clear();
+                document.removeEventListener('pointerdown', onDocPointerDown, true);
+                window.removeEventListener('pause', onPauseEvent, true);
+                window.removeEventListener('play', onPlayEvent, true);
+                document.removeEventListener('visibilitychange', onVisChange, true);
+                if (HTMLMediaElement.prototype.pause === wrappedPause) {
+                    try { HTMLMediaElement.prototype.pause = origPause; } catch (_) {}
+                }
+                if (wrappedSetAction && msObj && msObj.setActionHandler === wrappedSetAction) {
+                    try { msObj.setActionHandler = origSetAction; } catch (_) {}
+                }
+                targetVideo = null;
+                setSpoof(false);
+            };
+        }
+
         const optFeatures = {
             vodQuality: {
-                label: '视频自动最高画质',
-                desc: '自动切换非自动的最高可用画质（仅主站/视频页生效）',
+                label: '视频高画质',
+                desc: '自动切最高档',
                 scope: 'vod',
                 configObj: OptimizerModule.VOD_CONFIG,
                 configKey: 'autoQuality',
                 start: () => OptimizerModule.initVodPage()
             },
+            feedLiveQuality: {
+                label: '推荐直播画质',
+                desc: '自动切最高可用档',
+                scope: 'nonLiveRoute',
+                configObj: OptimizerModule.FEED_LIVE_QUALITY_CONFIG,
+                configKey: 'autoQuality',
+                start: () => OptimizerModule.initFeedLiveQuality()
+            },
+            feedLiveBgPlay: {
+                label: '直播后台续播',
+                desc: '切标签页不断声',
+                scope: 'nonLiveRoute',
+                configObj: feedLiveConfig,
+                configKey: 'bgPlay',
+                start: () => initFeedLiveBgPlayGuard()
+            },
             liveQuality: {
-                label: '直播自动最高画质',
-                desc: '直播自动切至最高非自动档，尊重手动菜单选择',
+                label: '直播高画质',
+                desc: '手动选档优先',
                 scope: 'live',
                 configObj: OptimizerModule.LIVE_CONFIG,
                 configKey: 'autoQuality',
                 start: () => OptimizerModule.initLiveQuality(getRoomKey)
             },
             liveDanmaku: {
-                label: '默认关送礼/福袋口令弹幕',
-                desc: '开启时自动过滤；关闭后停止写入，保留面板当前状态',
+                label: '屏蔽口令弹幕',
+                desc: '含送礼与福袋口令',
                 scope: 'live',
                 configObj: OptimizerModule.LIVE_CONFIG,
                 configKey: 'closeGiftDanmaku',
                 start: () => OptimizerModule.initLiveDanmakuFilter(getRoomKey)
             },
             liveGiftEffect: {
-                label: '默认开屏蔽礼物特效',
-                desc: '开启时自动屏蔽；关闭后停止干预，保留当前开关状态',
+                label: '屏蔽礼物特效',
+                desc: '自动屏蔽特效',
                 scope: 'live',
                 configObj: OptimizerModule.LIVE_CONFIG,
                 configKey: 'blockGiftEffect',
                 start: () => OptimizerModule.initLiveGiftEffectBlock(getRoomKey)
             },
             liveIdlePause: {
-                label: '屏蔽无操作暂停提示',
-                desc: '开启时防节能暂停；关闭后还原暂停 Cookie 并停止看门狗',
+                label: '防挂机暂停',
+                desc: '防无操作弹窗',
                 scope: 'live',
                 configObj: OptimizerModule.LIVE_CONFIG,
                 configKey: 'blockIdlePause',
                 start: () => OptimizerModule.initLiveIdlePauseBlock()
             },
             liveHideTopBar: {
-                label: '隐藏直播顶部榜单/活动条',
-                desc: '隐藏右上小时榜与动态活动胶囊整条（保留左上主播信息）；切换活动时持续生效',
+                label: '隐藏顶部榜单',
+                desc: '保留主播信息',
                 scope: 'live',
                 configObj: liveUiHideConfig,
                 configKey: 'hideTopBar',
                 start: () => startLiveUiHideStyle('dy-opt-live-hide-topbar', '#room_info_bar > :last-child:not(:has([data-e2e="live-room-nickname"])):not(:has([data-e2e="rooom-info-bar-anchor"])) { display: none !important; }')
             },
             liveHideGiftBar: {
-                label: '隐藏直播底部礼物栏',
-                desc: '隐藏底部整条礼物栏；送礼时关掉本开关即恢复，送完再开启',
+                label: '隐藏礼物栏',
+                desc: '送礼时临时关闭',
                 scope: 'live',
                 configObj: liveUiHideConfig,
                 configKey: 'hideGiftBar',
@@ -7209,6 +7741,7 @@
             }
         };
 
+        const optFeatureIds = Object.keys(optFeatures);
         function loadPrefs() {
             try { return JSON.parse(localStorage.getItem(FEATURE_STORE_KEY) || '{}') || {}; } catch (_) { return {}; }
         }
@@ -7228,9 +7761,14 @@
             try { localStorage.setItem(FEATURE_STORE_KEY, JSON.stringify(prefs)); } catch (_) {}
         }
 
+        function isLiveRouteOnly() {
+            try { return typeof __isLiveRoutePath === "function" ? __isLiveRoutePath() : (location.hostname === "live.douyin.com" || location.pathname.startsWith("/root/live")); } catch (_) { return false; }
+        }
         function optApplicable(id) {
+            const scope = optFeatures[id].scope;
+            if (scope === 'nonLiveRoute') return !isLiveRouteOnly();
             const liveNow = isLiveContext();
-            return optFeatures[id].scope === 'live' ? liveNow : !liveNow;
+            return scope === 'live' ? liveNow : !liveNow;
         }
 
         function isOptRunning(id) {
@@ -7299,17 +7837,22 @@
             return isOptRunning(id) ? { text: '运行中', cls: 'on' } : { text: '已开启（启动中）', cls: 'idle' };
         }
 
-        const switchOrder = ['cleanerHide', 'cleanerOpacity', 'vodQuality', 'liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveHideTopBar', 'liveHideGiftBar'];
+        const switchOrder = ['cleanerHide', 'cleanerOpacity', 'vodQuality', 'feedLiveQuality', 'feedLiveBgPlay', 'liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveHideTopBar', 'liveHideGiftBar'];
         const uiRefs = new Map();
-        let msCollapsed = false;
 
         function enhancePanelButtonHints() {
             const shadow = CleanerModule.getShadowRoot();
             if (!shadow) return;
             const hideBtn = shadow.querySelector('.hide-ui');
             const closeBtn = shadow.querySelector('.close');
-            if (hideBtn) hideBtn.title = '移除悬浮球（恢复方法：油猴菜单「Douyin Optimizer → 打开悬浮窗」或快捷键 Alt+O）';
-            if (closeBtn) closeBtn.title = '仅收起面板，保留右侧 ☰ 悬浮球（点 ☰ 可重新打开）';
+            if (closeBtn) {
+                if (closeBtn.textContent !== '−') closeBtn.textContent = '−';
+                closeBtn.title = '最小化：收起面板（保留悬浮球）';
+            }
+            if (hideBtn) {
+                if (hideBtn.textContent !== '×') hideBtn.textContent = '×';
+                hideBtn.title = '叉掉：隐藏全部（菜单「显示悬浮球」恢复）';
+            }
             const ball = shadow.querySelector('.ball');
             if (ball) ball.title = '抖音模块管理（快捷键 Alt+O 开合面板）';
         }
@@ -7318,21 +7861,17 @@
             if (shadow.getElementById('ms-unified-style')) return;
             const style = document.createElement('style');
             style.id = 'ms-unified-style';
-            style.textContent = [
+style.textContent = [
                 ':host { color-scheme: light; }',
-                '.panel { width: min(400px, calc(100vw - 24px)); min-width: min(280px, calc(100vw - 24px)); max-width: calc(100vw - 16px); max-height: 86vh; resize: horizontal; border: 1px solid #dbe3ee !important; border-radius: 12px !important; box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16) !important; overflow: hidden !important; }',
                 '.panel.open { display: flex !important; flex-direction: column; }',
                 '.panel-header, .actions, .notice { flex: 0 0 auto; }',
                 '.panel-header { padding: 10px 12px !important; background: #ffffff; border-bottom: 1px solid #eef2f7 !important; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
                 '.panel-header > span:first-child { font-size: 13px !important; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 6px; white-space: nowrap; }',
                 '.panel-header small { font-size: 11px !important; font-weight: 400; color: #64748b !important; }',
-                '.panel-header > span:last-child { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }',
-                '.actions { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 10px 12px !important; background: #ffffff; border-bottom: 1px solid #eef2f7 !important; }',
                 '.actions > button.scan, .actions > button.compact, .actions > button.pick { grid-column: span 2; }',
                 '.actions > button.restore, .actions > button.diagnostic { grid-column: span 3; }',
                 'button.action { min-width: 0; height: 28px; line-height: 26px; padding: 0 4px !important; font-size: 11.5px !important; overflow: hidden; text-overflow: ellipsis; border: 1px solid #d8e0eb !important; border-radius: 6px !important; background: #f8fafc !important; color: #334155 !important; white-space: nowrap; text-align: center; cursor: pointer; font-family: inherit; }',
                 'button.action:hover { background: #eff6ff !important; border-color: #93c5fd !important; color: #1d4ed8 !important; }',
-                '.panel-header button.action { height: 26px; line-height: 24px; font-size: 11px !important; width: auto; }',
                 '.notice { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 12px !important; font-size: 11px !important; line-height: 16px !important; border-bottom: 1px solid #fde68a !important; background: #fffbeb !important; }',
                 '.notice.show { display: flex !important; }',
                 '.notice span { flex: 1 1 100% !important; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }',
@@ -7353,35 +7892,103 @@
                 '.opacity-row input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: #2563eb; }',
                 '.opacity-number { width: 50px !important; min-width: 0 !important; height: 26px; padding: 0 4px !important; font-size: 12px !important; text-align: center; border: 1px solid #cbd5e1 !important; border-radius: 6px !important; background: #fff; color: #1e293b; }',
                 '.empty { padding: 16px 12px !important; font-size: 12px !important; line-height: 18px !important; color: #64748b !important; }',
-                '.ms-panel { flex: 0 0 auto; border-bottom: 2px solid #e2e8f0; background: #fbfcfe; overflow: hidden; }',
-                '.ms-head { width: 100%; min-height: 34px; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border: 0; border-bottom: 1px solid #e8eef6; background: #f1f5ff; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; text-align: left; }',
-                '.ms-head:hover { background: #e8f0ff; }',
-                '.ms-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }',
-                '.ms-head-count { font-size: 11px; font-weight: 500; color: #64748b; white-space: nowrap; }',
-                '.ms-chevron { font-size: 11px; color: #3b82f6; }',
-                '.ms-body { max-height: min(42vh, 400px); overflow-y: auto; overflow-x: hidden; }',
-                '.ms-body[hidden] { display: none !important; }',
-                '.ms-caption { padding: 6px 12px 4px; font-size: 11px; font-weight: 600; color: #64748b; line-height: 15px; background: #fbfcfe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-                '.ms-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 12px; margin: 0; border-bottom: 1px solid #f1f5f9; background: #ffffff; cursor: pointer; }',
                 '.ms-row:hover { background: #f8fbff; }',
                 '.ms-info { flex: 1 1 auto; min-width: 0; display: block; }',
-                '.ms-name { font-size: 12px; font-weight: 600; color: #1e293b; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-                '.ms-sub { margin-top: 2px; font-size: 11px; color: #8492a6; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
-                '.ms-right { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }',
-                '.ms-badge { width: 44px; box-sizing: border-box; text-align: center; font-size: 11px; line-height: 16px; padding: 1px 0; border-radius: 4px; white-space: nowrap; flex: 0 0 auto; }',
-                '.ms-badge.on { color: #15803d; background: #dcfce7; }',
-                '.ms-badge.off { color: #64748b; background: #f1f5f9; }',
-                '.ms-badge.idle { color: #b45309; background: #fef3c7; }',
                 '.ms-check { appearance: none; -webkit-appearance: none; width: 30px; height: 18px; margin: 0; border: 0; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; flex: 0 0 auto; transition: background .15s ease; }',
                 '.ms-check::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25); transition: transform .15s ease; }',
                 '.ms-check:checked { background: #2563eb; }',
                 '.ms-check:checked::after { transform: translateX(12px); }',
                 '.ms-panel ::-webkit-scrollbar, .list ::-webkit-scrollbar { width: 6px; }',
                 '.ms-panel ::-webkit-scrollbar-thumb, .list ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }',
-                '.ms-panel ::-webkit-scrollbar-track, .list ::-webkit-scrollbar-track { background: transparent; }'
+                '.ms-panel ::-webkit-scrollbar-track, .list ::-webkit-scrollbar-track { background: transparent; }',
+                '.panel { width: min(400px, calc(100vw - 24px)); min-width: min(280px, calc(100vw - 24px)); max-width: calc(100vw - 16px); max-height: 86vh; resize: horizontal; border: 1px solid #dbe3ee !important; border-radius: 12px !important; box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16) !important; overflow: hidden !important; width: min(432px, calc(100vw - 24px)) !important; }',
+                '.panel .dy-tab-hidden { display: none !important; }',
+                '.ms-tabs { flex: 0 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 12px 0 !important; background: #ffffff !important; border-bottom: 1px solid #e2e8f0 !important; }',
+                '.ms-tab:hover { color: #1d4ed8; background: #f8fbff; }',
+                '.ms-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; background: #eff6ff; }',
+                '.ms-panel { flex: 0 0 auto; border-bottom: 2px solid #e2e8f0; background: #fbfcfe; overflow: hidden; flex: 1 1 auto !important; min-height: 0 !important; border-bottom: 0 !important; background: #ffffff !important; display: flex !important; flex-direction: column; overflow: hidden !important; }',
+                '.ms-body { max-height: min(42vh, 400px); overflow-y: auto; overflow-x: hidden; flex: 1 1 auto !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; overflow-x: hidden !important; background: #ffffff !important; }',
+                '.ms-group { border-bottom: 1px solid #e8eef6; }',
+                '.ms-group:last-child { border-bottom: 0; }',
+                '.ms-caption:hover { background: #e8f0fe !important; color: #1d4ed8 !important; }',
+                '.ms-cap-chev { flex: 0 0 10px; font-size: 10px; color: #64748b; }',
+                '.ms-cap-text { white-space: nowrap; }',
+                '.ms-cur-tag { font-size: 10px; font-weight: 500; line-height: 15px; padding: 0 6px; border-radius: 999px; color: #1d4ed8; background: #dbeafe; white-space: nowrap; }',
+                '.ms-group-rows[hidden] { display: none !important; }',
+                '.ms-row:last-child { border-bottom: 0 !important; }',
+                '.panel-header > span:last-child { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; display: flex !important; align-items: center; gap: 6px; }',
+                '.panel-header .close { order: 1 !important; }',
+                '.panel-header .hide-ui { order: 2 !important; }',
+                '.panel-header .hide-ui, .panel-header .close { width: 28px !important; min-width: 28px !important; height: 26px !important; padding: 0 !important; margin: 0 !important; line-height: 1 !important; font-size: 16px !important; font-weight: 600 !important; border: 1px solid transparent !important; border-radius: 6px !important; background: #f1f5f9 !important; color: #475569 !important; display: inline-flex !important; align-items: center; justify-content: center; box-shadow: none !important; font-family: inherit !important; }',
+                '.panel-header .close:hover { background: #e2e8f0 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }',
+                '.panel-header .hide-ui:hover { background: #fee2e2 !important; border-color: #fecaca !important; color: #dc2626 !important; }',
+                '.actions { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 10px 12px !important; background: #ffffff; border-bottom: 1px solid #eef2f7 !important; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; padding: 10px 12px !important; }',
+                '.actions > button.scan, .actions > button.compact, .actions > button.diagnostic { display: none !important; }',
+                '.actions > button.pick, .actions > button.restore { display: inline-flex !important; align-items: center; justify-content: center; grid-column: auto !important; width: 100% !important; min-width: 0 !important; height: 30px !important; line-height: 1 !important; padding: 0 8px !important; font-size: 12px !important; border-radius: 6px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; box-sizing: border-box !important; }',
+                '.actions > button.pick { background: #f8fafc !important; color: #334155 !important; border: 1px solid #d8e0eb !important; }',
+                '.actions > button.restore { background: #eff6ff !important; color: #1d4ed8 !important; border: 1px solid #bfdbfe !important; }',
+                '.ms-tab { appearance: none; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 7px 4px 8px; margin-bottom: -1px; font-size: 12.5px; font-weight: 600; color: #64748b; cursor: pointer; font-family: inherit; border-radius: 6px 6px 0 0; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; }',
+                '.ms-tab-count { font-size: 10.5px !important; font-weight: 500 !important; line-height: 15px !important; padding: 0 5px !important; border-radius: 999px !important; background: #e2e8f0 !important; color: #64748b !important; }',
+                '.ms-tab.active .ms-tab-count { background: #dbeafe !important; color: #1d4ed8 !important; }',
+                '.ms-caption { padding: 6px 12px 4px; font-size: 11px; font-weight: 600; color: #64748b; line-height: 15px; background: #fbfcfe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: sticky; top: 0; z-index: 1; width: 100%; display: flex !important; align-items: center; gap: 6px; height: 30px !important; padding: 0 12px !important; font-size: 11.5px !important; font-weight: 600 !important; line-height: 30px !important; color: #334155 !important; background: #f1f5f9 !important; border: 0 !important; border-bottom: 1px solid #e8eef5 !important; cursor: pointer; font-family: inherit; text-align: left; position: static !important; height: 28px !important; min-height: 28px !important; line-height: 28px !important; background: #f8fafc !important; }',
+                '.ms-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 12px; margin: 0; border-bottom: 1px solid #f1f5f9; background: #ffffff; cursor: pointer; min-height: 45px !important; padding: 5px 12px !important; gap: 8px !important; border-bottom: 1px solid #f5f7fa !important; min-height: 39px !important; padding: 4px 12px !important; }',
+                '.ms-name { font-size: 12px; font-weight: 600; color: #1e293b; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px !important; font-weight: 600 !important; line-height: 17px !important; font-size: 12.5px !important; line-height: 16px !important; }',
+                '.ms-sub { margin-top: 2px; font-size: 11px; color: #8492a6; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px !important; font-size: 11px !important; line-height: 14px !important; color: #94a3b8 !important; margin-top: 0 !important; font-size: 11px !important; line-height: 14px !important; }',
+                '.ms-right { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; gap: 6px !important; gap: 10px !important; }',
+                '.ms-badge { width: 44px; box-sizing: border-box; text-align: center; font-size: 11px; line-height: 16px; padding: 1px 0; border-radius: 4px; white-space: nowrap; flex: 0 0 auto; width: 40px !important; font-size: 10.5px !important; line-height: 16px !important; width: 8px !important; min-width: 8px !important; height: 8px !important; min-height: 8px !important; padding: 0 !important; border-radius: 50% !important; font-size: 0 !important; line-height: 8px !important; box-sizing: border-box !important; }',
+                '.ms-badge.on { color: #15803d; background: #dcfce7; background: #22c55e !important; }',
+                '.ms-badge.off { color: #64748b; background: #f1f5f9; background: #cbd5e1 !important; }',
+                '.ms-badge.idle { color: #b45309; background: #fef3c7; background: #f59e0b !important; }',
+                '.panel.tab-switches .count { display: none !important; }',
+                '.panel.tab-rules .list .item { min-height: 38px !important; padding: 5px 12px !important; }',
+                '.panel.tab-rules .list .group-title { min-height: 28px !important; height: 28px !important; }'
             ].join('\n');
             shadow.appendChild(style);
         }
+
+        let panelTabMode = (() => {
+            try { const v = localStorage.getItem('douyin-merged:panel-tab:v1'); return v === 'rules' || v === 'switches' ? v : 'switches'; } catch (_) { return 'switches'; }
+        })();
+        const groupUiRefs = [];
+
+        function applyPanelTabMode() {
+            const shadow = CleanerModule.getShadowRoot();
+            if (!shadow) return;
+            const isSw = panelTabMode === 'switches';
+            const msEl = shadow.getElementById('ms-switch-panel');
+            if (msEl) msEl.classList.toggle('dy-tab-hidden', !isSw);
+            const panel = shadow.querySelector('.panel');
+            if (panel) {
+                panel.classList.toggle('tab-switches', isSw);
+                panel.classList.toggle('tab-rules', !isSw);
+            }
+            for (const sel of ['.actions', '.notice', '.list']) {
+                const el = shadow.querySelector(sel);
+                if (el) el.classList.toggle('dy-tab-hidden', isSw);
+            }
+            const tabsBar = shadow.getElementById('ms-panel-tabs');
+            if (tabsBar) {
+                for (const b of tabsBar.querySelectorAll('.ms-tab')) {
+                    const active = b.getAttribute('data-dy-tab') === panelTabMode;
+                    b.classList.toggle('active', active);
+                    b.setAttribute('aria-selected', String(active));
+                }
+            }
+        }
+
+        const featureTips = {
+            cleanerHide: '临时显示已隐藏内容，不删规则',
+            cleanerOpacity: '控制简介与右侧半透明效果',
+            vodQuality: '主站点播自动切最高画质',
+            feedLiveQuality: '推荐页内嵌直播原画优先',
+            feedLiveBgPlay: '切浏览器后台标签继续播放',
+            liveQuality: '直播间自动切最高画质',
+            liveDanmaku: '过滤送礼信息与福袋口令弹幕',
+            liveGiftEffect: '自动屏蔽直播间礼物特效',
+            liveIdlePause: '防长时间挂机弹窗暂停',
+            liveHideTopBar: '隐藏右上榜单，保留主播信息',
+            liveHideGiftBar: '隐藏底部礼物栏，送礼时关闭'
+        };
 
         function mountSwitchPanel() {
             if (!cleanerBooted) return;
@@ -7394,72 +8001,100 @@
             enhancePanelButtonHints();
             if (shadow.getElementById('ms-switch-panel')) { syncSwitchUI(); return; }
 
-            const msPanelEl = document.createElement('section');
-            msPanelEl.className = 'ms-panel';
-            msPanelEl.id = 'ms-switch-panel';
-
-            const head = document.createElement('button');
-            head.type = 'button';
-            head.className = 'ms-head';
-            head.setAttribute('aria-expanded', String(!msCollapsed));
-            const headLeft = document.createElement('span');
-            headLeft.className = 'ms-head-left';
-            headLeft.textContent = '⚙ 功能开关';
-            const headCount = document.createElement('span');
-            headCount.className = 'ms-head-count';
-            const headChev = document.createElement('span');
-            headChev.className = 'ms-chevron';
-            headChev.textContent = msCollapsed ? '▸' : '▾';
-            headLeft.appendChild(headCount);
-            head.append(headLeft, headChev);
-
-            const body = document.createElement('div');
-            body.className = 'ms-body';
-            body.hidden = msCollapsed;
-            head.addEventListener('click', () => {
-                msCollapsed = !msCollapsed;
-                body.hidden = msCollapsed;
-                head.setAttribute('aria-expanded', String(!msCollapsed));
-                headChev.textContent = msCollapsed ? '▸' : '▾';
-            });
-
             const groups = [
                 {
-                    caption: '净化与显示',
+                    caption: '净化与显示', scopeType: null,
                     items: [
-                        { id: 'cleanerHide', label: '模块净化总开关（隐藏规则）', desc: '关闭后临时恢复显示，不删除也不停用已存规则' },
-                        { id: 'cleanerOpacity', label: '简介区/右侧透明度调节', desc: '关闭后清除半透明效果，保留当前滑块数值' }
+                        { id: 'cleanerHide', label: '净化总开关', desc: '临时显示，不删规则' },
+                        { id: 'cleanerOpacity', label: '区域透明度', desc: '简介与右侧半透明' }
                     ]
                 },
                 {
-                    caption: '画质优化',
-                    items: switchOrder.filter(id => id === 'vodQuality' || id === 'liveQuality').map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
+                    caption: '推荐页 / 视频', scopeType: 'nonlive',
+                    items: ['vodQuality', 'feedLiveQuality', 'feedLiveBgPlay'].map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
                 },
                 {
-                    caption: '直播间体验',
-                    items: switchOrder.filter(id => !['vodQuality', 'liveQuality', 'cleanerHide', 'cleanerOpacity'].includes(id)).map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
+                    caption: '直播间', scopeType: 'live',
+                    items: ['liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveHideTopBar', 'liveHideGiftBar'].map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
                 }
             ];
 
+            const tabsBar = document.createElement('div');
+            tabsBar.className = 'ms-tabs';
+            tabsBar.id = 'ms-panel-tabs';
+            tabsBar.setAttribute('role', 'tablist');
+            const makeTab = (mode, text, withCount) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ms-tab' + (panelTabMode === mode ? ' active' : '');
+                b.setAttribute('role', 'tab');
+                b.setAttribute('data-dy-tab', mode);
+                b.textContent = text;
+                if (withCount) {
+                    const pill = document.createElement('span');
+                    pill.className = 'ms-tab-count';
+                    pill.textContent = '0/0';
+                    b.appendChild(pill);
+                    uiRefs.set('__tabCount', { el: pill });
+                }
+                b.addEventListener('click', () => {
+                    panelTabMode = mode;
+                    try { localStorage.setItem('douyin-merged:panel-tab:v1', mode); } catch (_) {}
+                    applyPanelTabMode();
+                });
+                return b;
+            };
+            tabsBar.append(makeTab('switches', '功能开关', true), makeTab('rules', '净化规则', false));
+
+            const msPanelEl = document.createElement('section');
+            msPanelEl.className = 'ms-panel';
+            msPanelEl.id = 'ms-switch-panel';
+            const body = document.createElement('div');
+            body.className = 'ms-body';
+
+            groupUiRefs.length = 0;
             for (const g of groups) {
+                const groupEl = document.createElement('div');
+                groupEl.className = 'ms-group';
                 const cap = document.createElement('div');
                 cap.className = 'ms-caption';
-                cap.textContent = g.caption;
-                body.appendChild(cap);
+                cap.setAttribute('role', 'button');
+                cap.setAttribute('tabindex', '0');
+                const chev = document.createElement('span');
+                chev.className = 'ms-cap-chev';
+                chev.textContent = '▾';
+                const capText = document.createElement('span');
+                capText.className = 'ms-cap-text';
+                capText.textContent = g.caption;
+                const curTag = document.createElement('span');
+                curTag.className = 'ms-cur-tag';
+                curTag.textContent = '当前页';
+                curTag.hidden = true;
+                cap.append(chev, capText, curTag);
+
+                const rowsBox = document.createElement('div');
+                rowsBox.className = 'ms-group-rows';
+                const toggleGroup = () => {
+                    const openNext = rowsBox.hidden;
+                    rowsBox.hidden = !openNext;
+                    chev.textContent = openNext ? '▾' : '▸';
+                };
+                cap.addEventListener('click', toggleGroup);
+                cap.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleGroup(); } });
+
                 for (const item of g.items) {
                     const row = document.createElement('label');
                     row.className = 'ms-row';
-                    row.title = item.desc;
+                    const baseTip = featureTips[item.id] || item.desc;
+                    row.title = baseTip;
                     const info = document.createElement('div');
                     info.className = 'ms-info';
                     const name = document.createElement('div');
                     name.className = 'ms-name';
                     name.textContent = item.label;
-                    name.title = item.label;
                     const sub = document.createElement('div');
                     sub.className = 'ms-sub';
                     sub.textContent = item.desc;
-                    sub.title = item.desc;
                     info.append(name, sub);
 
                     const right = document.createElement('div');
@@ -7469,20 +8104,22 @@
                     const cb = document.createElement('input');
                     cb.type = 'checkbox';
                     cb.className = 'ms-check';
-                    cb.setAttribute('aria-label', '功能开关：' + item.label);
-                    cb.addEventListener('change', () => {
-                        setFeatureEnabled(item.id, cb.checked);
-                    });
+                    cb.setAttribute('aria-label', item.label);
+                    cb.addEventListener('change', () => setFeatureEnabled(item.id, cb.checked));
                     right.append(badge, cb);
                     row.append(info, right);
-                    body.appendChild(row);
-                    uiRefs.set(item.id, { input: cb, status: badge, sub });
+                    rowsBox.appendChild(row);
+                    uiRefs.set(item.id, { input: cb, status: badge, sub, row, baseTip });
                 }
+                groupEl.append(cap, rowsBox);
+                body.appendChild(groupEl);
+                groupUiRefs.push({ tag: curTag, scopeType: g.scopeType });
             }
 
-            msPanelEl.append(head, body);
-            panel.insertBefore(msPanelEl, beforeNode);
-            uiRefs.set('__headCount', { el: headCount });
+            msPanelEl.appendChild(body);
+            const actionsAnchor = panel.querySelector('.actions') || beforeNode;
+            panel.insertBefore(msPanelEl, actionsAnchor);
+            panel.insertBefore(tabsBar, msPanelEl);
             syncSwitchUI();
         }
 
@@ -7491,28 +8128,35 @@
             for (const id of switchOrder) {
                 if (getFeatureSwitchChecked(id)) enabledCount += 1;
             }
-            const headRef = uiRefs.get('__headCount');
-            if (headRef && headRef.el) {
-                const t = '（已开 ' + enabledCount + '/' + switchOrder.length + '）';
-                if (headRef.el.textContent !== t) headRef.el.textContent = t;
+            const countRef = uiRefs.get('__tabCount');
+            if (countRef && countRef.el) {
+                const t = enabledCount + '/' + switchOrder.length;
+                if (countRef.el.textContent !== t) countRef.el.textContent = t;
             }
+            const liveNow = isLiveContext();
             for (const id of switchOrder) {
                 const ref = uiRefs.get(id);
                 if (!ref || !ref.input || !ref.input.isConnected) continue;
                 const checked = getFeatureSwitchChecked(id);
                 if (ref.input.checked !== checked) ref.input.checked = checked;
                 const st = getFeatureRuntimeStatus(id);
-                const shortText = st.cls === 'off' ? '已关闭' : (st.cls === 'idle' ? '待机' : (id === 'cleanerOpacity' ? '已开启' : '运行中'));
-                if (ref.status.textContent !== shortText) ref.status.textContent = shortText;
+                if (ref.status.textContent !== '') ref.status.textContent = '';
                 if (ref.status.className !== 'ms-badge ' + st.cls) ref.status.className = 'ms-badge ' + st.cls;
                 if (ref.status.title !== st.text) ref.status.title = st.text;
-                if (id === 'cleanerOpacity' && ref.sub && cleanerBooted) {
+                const rowTip = ref.baseTip + '（' + st.text + '）';
+                if (ref.row && ref.row.title !== rowTip) ref.row.title = rowTip;
+                if (id === 'cleanerOpacity' && cleanerBooted) {
                     const ov = CleanerModule.getOpacityValues();
-                    const subText = '当前滑块：简介 ' + ov.caption + '% · 右侧 ' + ov.right + '%';
+                    const subText = '简介 ' + ov.caption + '% · 右侧 ' + ov.right + '%';
                     if (ref.sub.textContent !== subText) ref.sub.textContent = subText;
-                    if (ref.sub.title !== subText) ref.sub.title = subText;
                 }
             }
+            for (const g of groupUiRefs) {
+                if (!g.tag || !g.scopeType) continue;
+                const showTag = g.scopeType === 'live' ? liveNow : !liveNow;
+                if (g.tag.hidden === showTag) g.tag.hidden = !showTag;
+            }
+            applyPanelTabMode();
         }
 
         let cleanerBooted = false;
@@ -7553,7 +8197,7 @@
             }
         }
 
-        let pendingOpenAfterLogin = null;
+        let pendingBallAfterLogin = false;
 
         function doShowFloatingWindow(mode) {
             CleanerModule.showFloatingWindow(mode === 'panel');
@@ -7575,18 +8219,17 @@
                 CleanerModule.scheduleScan(0, 'full');
                 mountSwitchPanel();
             }
-            for (const id of Object.keys(optFeatures)) startOptFeature(id);
+            for (const id of optFeatureIds) startOptFeature(id);
             syncSwitchUI();
-            if (pendingOpenAfterLogin) {
-                const mode = pendingOpenAfterLogin;
-                pendingOpenAfterLogin = null;
-                doShowFloatingWindow(mode);
+            if (pendingBallAfterLogin) {
+                pendingBallAfterLogin = false;
+                doShowFloatingWindow('ball');
             }
         }
 
         function stopAllOnLogout() {
             gateLoggedIn = false;
-            for (const id of Object.keys(optFeatures)) {
+            for (const id of optFeatureIds) {
                 if (isOptRunning(id)) stopOptFeature(id);
             }
             for (const [id, f] of Object.entries(optFeatures)) {
@@ -7603,37 +8246,14 @@
 
         window.addEventListener('message', (event) => {
             const data = event.data;
-            if (!data || typeof data !== 'object' || typeof data[CMD_KEY] !== 'string') return;
-            const cmd = data[CMD_KEY];
+            if (!data || typeof data !== 'object' || data[CMD_KEY] !== 'showBall') return;
             const cmdId = data.cmdId || 0;
-            if (cmd === 'showPanel' || cmd === 'showBall') {
-                const mode = cmd === 'showPanel' ? 'panel' : 'ball';
-                if (!cleanerBooted) {
-                    pendingOpenAfterLogin = mode;
-                    replyAck(cmdId, '当前尚未完成登录：已记录打开悬浮窗请求，登录成功后将自动打开。');
-                    return;
-                }
-                const text = doShowFloatingWindow(mode);
-                replyAck(cmdId, text);
+            if (!cleanerBooted) {
+                pendingBallAfterLogin = true;
+                replyAck(cmdId, '当前尚未完成登录：已记录显示悬浮球请求，登录成功后将自动显示。');
                 return;
             }
-            if (cmd === 'hideBall') {
-                if (!cleanerBooted) { replyAck(cmdId, '悬浮窗当前尚未挂载（未登录前不会挂载）。'); return; }
-                CleanerModule.hideFloatingWindow();
-                replyAck(cmdId, '已隐藏 ☰ 悬浮球。可通过油猴菜单「打开悬浮窗」或快捷键 Alt+O 恢复。');
-                return;
-            }
-            if (cmd === 'clearRules') {
-                if (!cleanerBooted) { replyAck(cmdId, '规则管理尚未初始化，请先完成登录。'); return; }
-                CleanerModule.clearSavedRulesCommand();
-                replyAck(cmdId, '已清空已保存的隐藏规则，全部模块恢复显示。');
-                return;
-            }
-            if (cmd === 'compactRules') {
-                if (!cleanerBooted) { replyAck(cmdId, '规则管理尚未初始化，请先完成登录。'); return; }
-                const removed = CleanerModule.compactRulesCommand();
-                replyAck(cmdId, removed ? '已合并 ' + removed + ' 条重复隐藏规则' : '已检查，没有可合并的重复规则');
-            }
+            replyAck(cmdId, doShowFloatingWindow('ball'));
         });
 
         window.addEventListener('keydown', (event) => {
@@ -7703,7 +8323,7 @@
             const modeChanged = liveNow !== lastModeWasLive;
             lastModeWasLive = liveNow;
             if (gateLoggedIn) {
-                for (const id of Object.keys(optFeatures)) {
+                for (const id of optFeatureIds) {
                     const applicable = optApplicable(id);
                     const running = isOptRunning(id);
                     if (running && !applicable) {
