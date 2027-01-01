@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         Douyin Optimizer
 // @namespace    local.douyin.merged.optimizer.cleaner
-// @version      2026.12.28.03
+// @author       ekmope
+// @version      2027.01.01.04
 // @icon         data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAALmSURBVHgBxVdLaxNRFP4Sq4u6yCxEcNOM6MKFxSC4EIqZbLoRbLY+KHEjCJZ06UaS/oFG3bmqIPhYtRE3SsukS0VMUReC6KRdKC1iptAWbUyO595MHk1mJjN5tB98mQncO+e7557HvQHYQ2NOWE+liX5gWiwwV5hZZq7TJJWpM2lANCwbtogwiwM0XmPRstW28v0w3ixC2ETAEmDAxTWuuHe38V5YA5489ThRxkNMCNBQ3ffusGsiGTzCEcqfKvyAeXocD/DN6+yY+MmgF3fummRUylRDMXLHz/xMEDYB0QuU1A126TGvwzXxY6CPHhDIpx/5Scseo99GgMDch/ekTF4nRMc6ZUMPxl0ECBhUpuS/HeItIQWHnb4xOAF1IE5hDNvOD8IrlBBwbhSYvAZcGrMfk/sM3HzI6bgBP3BfoRIiLjaEjVVSSpuklbYosbhMcZxo94D+iQyMUwIjlI9OEaWecTAsuXrAXUB4hPD1ozScLv+hIlX2GHISUJsfQYiSOEUZjDrGwJCrbxZfQVEU6ENHuVgcgl+sYFPSDc4CxF6HRzDfbFzs8cJb7vLb6BecBXCTSXCN1wLWkPRzYOYFd5BfeIw19BP2gcd7q1dKVkKvy0BK4Yx7GrbEgBfap2EoJB/11bPrC9jBDL6g33CuA6tNblaPSwFtEHVhIAKEccsLEtpZqNqF9nFTt6EGgpIS7CkTJfiFfTPi4lOPAQvTs7PV5nLlMnGKyv1P/15vDFBv0RzO+4kB2YwMOARiYulNe5cr/5XVMF7a3isw81IGapQbjw8BwjbycKmEeeM7dQRHvzDuc/WCuhDgeiRTVZXy86/tDRe3qvWejecRc2u5Tsx4OpSqGEZSvYjpiasyI0zThFLg7cu+k+/3+RAqDqJdBKBWO5brlhB0EiLOe9zZ5H+Rmln87CryUb2ynWx8+4AuJs040KtZsyeMARrX0bLygIOQKDNuKRUTermeC+aYC8zl1kH/AfsYpWDDoykoAAAAAElFTkSuQmCC
 // @description  抖音界面净化与广告、控件隐藏，视频/直播自动最高画质，直播间弹幕过滤、礼物特效屏蔽、防挂机暂停及顶底栏隐藏开关。
 // @match        https://*.douyin.com/*
@@ -7666,6 +7667,375 @@
             };
         }
 
+        // 「追」按钮 + 直播延迟自动追赶（栏按钮常驻显示；单击切自动追赶、双击瞬移最新缓冲；与面板开关双向同步）
+        const liveChaseConfig = { autoChase: false };
+        let liveChaseLastBacklogSec = null;
+        let liveChaseLastSampleAt = 0;
+        let liveChaseManualUntil = 0;
+        let liveChaseToastTimer = 0;
+        let liveChaseFlashTimer = 0;
+        let liveChaseBarWatchTimer = 0;
+
+        function getLivePlayerInstance() {
+            try {
+                const p = pageWindow.__STORE__ && pageWindow.__STORE__.playerStore && pageWindow.__STORE__.playerStore.playerInstance;
+                if (p && typeof p.retry === 'function') return p;
+            } catch (_) {}
+            return null;
+        }
+
+        function getLiveStreamProtocolCached() {
+            const now = Date.now();
+            if (now - getLiveStreamProtocolCached._at < 2000) return getLiveStreamProtocolCached._val;
+            let val = '';
+            try {
+                const p = getLivePlayerInstance();
+                const ls = p && typeof p.getPlugin === 'function' && p.getPlugin('liveStream');
+                const pr = ls && typeof ls.getProtocol === 'function' && ls.getProtocol();
+                if (typeof pr === 'string') val = pr.toLowerCase();
+            } catch (_) {}
+            getLiveStreamProtocolCached._at = now;
+            getLiveStreamProtocolCached._val = val;
+            return val;
+        }
+        getLiveStreamProtocolCached._at = 0;
+        getLiveStreamProtocolCached._val = '';
+
+        function showChaseTip(text) {
+            try {
+                let el = document.getElementById('dy-live-chase-tip');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'dy-live-chase-tip';
+                    el.style.cssText = 'position:fixed;left:20px;bottom:76px;z-index:2147483647;padding:7px 12px;border-radius:6px;background:rgba(17,24,39,0.92);color:#fff;font-size:12px;line-height:18px;pointer-events:none;font-family:sans-serif;';
+                    (document.body || document.documentElement).appendChild(el);
+                }
+                el.textContent = text;
+                clearTimeout(liveChaseToastTimer);
+                liveChaseToastTimer = setTimeout(() => { try { el.remove(); } catch (_) {} }, 2800);
+            } catch (_) {}
+        }
+
+        function flashLiveChaseButton() {
+            const btn = document.querySelector('.dy-live-chase-btn');
+            if (!btn || !btn.isConnected) return;
+            btn.style.transform = 'scale(1.18)';
+            btn.style.background = 'rgba(254,44,85,0.55)';
+            clearTimeout(liveChaseFlashTimer);
+            liveChaseFlashTimer = setTimeout(() => {
+                liveChaseFlashTimer = 0;
+                btn.style.transform = '';
+                syncLiveChaseButtonVisual();
+            }, 360);
+        }
+
+        // 执行一次官方重拉流以同步最新可播进度（抖音 FLV MediaStream 无本地 buffered 且画面不吃倍速）
+        function reloadLiveStreamNow() {
+            const p = getLivePlayerInstance();
+            if (!p) return false;
+            try { p.retry(); return true; } catch (_) {
+                try {
+                    const ls = typeof p.getPlugin === 'function' && p.getPlugin('liveStream');
+                    if (ls && typeof ls.updateUrl === 'function') { ls.updateUrl(); return true; }
+                } catch (_) {}
+                return false;
+            }
+        }
+
+        function chaseLiveToLatestNow() {
+            if (!isLiveRouteOnly()) { showChaseTip('追直播仅在直播间内可用'); return false; }
+            const now = Date.now();
+            if (now < liveChaseManualUntil) {
+                showChaseTip('刚同步过，请稍候 ' + Math.ceil((liveChaseManualUntil - now) / 1000) + 's 再点');
+                return false;
+            }
+            const proto = getLiveStreamProtocolCached();
+            if (proto === 'rtm') {
+                showChaseTip('当前为 RTM 低延迟线路（本身接近实时），无需重拉');
+                liveChaseManualUntil = now + 2500;
+                return true;
+            }
+            const freshBacklog = (liveChaseLastBacklogSec !== null && now - liveChaseLastSampleAt < 12000) ? liveChaseLastBacklogSec : null;
+            if (!reloadLiveStreamNow()) { showChaseTip('未找到直播播放器，请稍后重试'); return false; }
+            liveChaseManualUntil = now + 3500;
+            flashLiveChaseButton();
+            if (freshBacklog !== null && freshBacklog >= 1.5) {
+                showChaseTip('已重同步最新直播流（原本地未渲染积压约 ' + freshBacklog.toFixed(1) + 's）');
+            } else {
+                showChaseTip('已重拉最新直播流（剩余 1–3s 属推流/CDN 固有延迟，本地无法消除）');
+            }
+            syncLiveChaseButtonVisual();
+            return true;
+        }
+
+        function startLiveAutoChase() {
+            if (!liveChaseConfig.autoChase) return () => {};
+            let disposed = false;
+            let boundCore = null;
+            let lastSample = null;
+            let fpsEstimate = 25;
+            let baselineBacklogSec = null;
+            let highStreak = 0;
+            let autoCooldownUntil = Date.now() + 12000; // 开启后先观察一段再判断
+            let pendingEffectCheck = null; // { until, attempts }
+            let ineffectiveCount = 0;
+
+            function resetBaseline() {
+                lastSample = null;
+                baselineBacklogSec = null;
+                highStreak = 0;
+            }
+
+            function onSpeedStats(e) {
+                if (disposed || !e) return;
+                const demux = Number(e.demuxFrames), render = Number(e.renderFrames);
+                if (!Number.isFinite(demux) || !Number.isFinite(render) || demux < 0 || render < 0) return;
+                const now = Date.now();
+                // 累计计数重置（重连/重拉流）时重建基线
+                if (lastSample && (demux < lastSample.demux || render < lastSample.render)) {
+                    lastSample = null;
+                    baselineBacklogSec = null;
+                    highStreak = 0;
+                }
+                if (lastSample) {
+                    const dtWall = (now - lastSample.at) / 1000;
+                    const dRender = render - lastSample.render;
+                    if (dtWall >= 2 && dtWall <= 20 && dRender > 0) {
+                        const instFps = dRender / dtWall;
+                        if (instFps >= 5 && instFps <= 120) fpsEstimate = fpsEstimate * 0.5 + instFps * 0.5;
+                    }
+                }
+                lastSample = { demux, render, at: now };
+                const backlogSec = Math.max(0, (demux - render) / fpsEstimate);
+                liveChaseLastBacklogSec = backlogSec;
+                liveChaseLastSampleAt = now;
+                if (baselineBacklogSec === null || backlogSec < baselineBacklogSec) baselineBacklogSec = backlogSec;
+                // 基线缓慢上浮（每 5s 样本最多上浮 0.05s，避免长期缓慢漂移拉高标准）
+                else baselineBacklogSec = Math.min(baselineBacklogSec + 0.05, backlogSec);
+
+                const excessSec = Math.max(0, backlogSec - (baselineBacklogSec || 0));
+                if (backlogSec >= 3.5 && excessSec >= 2.0) highStreak++;
+                else highStreak = 0;
+            }
+
+            function bindCoreIfNeeded() {
+                const p = getLivePlayerInstance();
+                const c = p && p._core;
+                if (!c || typeof c.on !== 'function' || typeof c.off !== 'function') return;
+                if (boundCore !== c) {
+                    if (boundCore) { try { boundCore.off('flv_prop_speed', onSpeedStats); } catch (_) {} }
+                    boundCore = c;
+                    lastSample = null;
+                    baselineBacklogSec = null;
+                    highStreak = 0;
+                    try { boundCore.on('flv_prop_speed', onSpeedStats); } catch (_) {}
+                }
+            }
+
+            bindCoreIfNeeded();
+            const timer = setInterval(() => {
+                if (disposed) return;
+                try {
+                    if (!isLiveRouteOnly() || !prefs.liveFrameChase) {
+                        if (prefs.liveFrameChase && typeof setFeatureEnabled === 'function') setFeatureEnabled('liveFrameChase', false);
+                        return;
+                    }
+                    bindCoreIfNeeded();
+                    const now = Date.now();
+                    // 校验上一次自动重同步是否改善了本地积压
+                    if (pendingEffectCheck && now >= pendingEffectCheck.until) {
+                        const stillHigh = (highStreak >= 1 || (liveChaseLastBacklogSec !== null && now - liveChaseLastSampleAt < 12000 && liveChaseLastBacklogSec >= 3.5));
+                        pendingEffectCheck = null;
+                        if (stillHigh) {
+                            ineffectiveCount++;
+                            if (ineffectiveCount >= 3) {
+                                showChaseTip('自动同步 3 次后仍无改善（属链路固有延迟），已自动关闭');
+                                if (typeof setFeatureEnabled === 'function') setFeatureEnabled('liveFrameChase', false);
+                                return;
+                            }
+                        } else {
+                            ineffectiveCount = 0;
+                            resetBaseline();
+                        }
+                    }
+                    if (pendingEffectCheck || now < autoCooldownUntil) return;
+                    if (getLiveStreamProtocolCached() === 'rtm') return;
+                    if (document.hidden) return;
+                    const v = getRoomLiveVideo();
+                    if (!v || v.paused) return;
+                    const sampleFresh = now - liveChaseLastSampleAt < 12000;
+                    if (!sampleFresh || highStreak < 2) return;
+
+                    if (reloadLiveStreamNow()) {
+                        autoCooldownUntil = now + 45000;
+                        liveChaseManualUntil = Math.max(liveChaseManualUntil, now + 3500);
+                        highStreak = 0;
+                        baselineBacklogSec = null;
+                        pendingEffectCheck = { until: now + 20000 };
+                        showChaseTip('检测到本地缓冲积压超标，已自动重同步最新流（冷却 45s）');
+                        syncLiveChaseButtonVisual();
+                    }
+                } catch (_) {}
+            }, 1000);
+
+            return () => {
+                if (disposed) return;
+                disposed = true;
+                clearInterval(timer);
+                if (boundCore) { try { boundCore.off('flv_prop_speed', onSpeedStats); } catch (_) {} }
+                boundCore = null;
+                liveChaseLastBacklogSec = null;
+                liveChaseLastSampleAt = 0;
+                syncLiveChaseButtonVisual();
+            };
+        }
+
+        function getRoomLiveVideo() {
+            try {
+                const p = pageWindow.__STORE__ && pageWindow.__STORE__.playerStore && pageWindow.__STORE__.playerStore.playerInstance;
+                if (p && p.root && typeof p.root.querySelector === 'function') {
+                    const pv = p.root.querySelector('video');
+                    if (pv && pv.isConnected) return pv;
+                }
+            } catch (_) {}
+            let best = null, bestArea = 0;
+            try {
+                const list = document.querySelectorAll('video');
+                for (let i = 0; i < list.length; i++) {
+                    const v = list[i];
+                    if (!v.isConnected || (v.id && /pip/i.test(v.id))) continue;
+                    const r = v.getBoundingClientRect();
+                    if (r.width >= 200 && r.height >= 120) {
+                        const area = r.width * r.height;
+                        if (area > bestArea) { bestArea = area; best = v; }
+                    }
+                }
+            } catch (_) {}
+            return best;
+        }
+
+        function findLiveControlsLeftBar() {
+            let refreshAnchor = document.querySelector('.douyin-player-refresh') || document.querySelector('svg path[d^="M24.932"], svg path[d^="M16.444"]');
+            if (!refreshAnchor) {
+                const paths = document.querySelectorAll('svg path');
+                for (let i = 0; i < paths.length; i++) {
+                    const d = paths[i].getAttribute('d') || '';
+                    if (d.indexOf('M24.932 16.444') === 0) { refreshAnchor = paths[i]; break; }
+                }
+            }
+            const bars = Array.from(document.querySelectorAll('.douyin-player-controls-left'));
+            if (refreshAnchor) {
+                for (const b of bars) if (b.contains(refreshAnchor)) return { bar: b, anchorNode: refreshAnchor };
+                let node = refreshAnchor;
+                for (let d = 0; node && d < 12; d++, node = node.parentElement) {
+                    if (node.parentElement && node.parentElement.children.length >= 2 && node.parentElement.querySelector('[data-index]')) {
+                        return { bar: node.parentElement, anchorNode: node, customBar: true };
+                    }
+                }
+            }
+            for (const b of bars) {
+                const r = b.getBoundingClientRect();
+                if (r.width > 0 && b.children.length) {
+                    let directRef = null;
+                    for (const ch of b.children) { if (ch.querySelector && (ch.querySelector('.douyin-player-refresh') || ch.querySelector('svg'))) { directRef = ch; if (ch.dataset.index && parseFloat(ch.dataset.index) === 1) break; } }
+                    return { bar: b, anchorNode: directRef || b.children[1] || b.children[0] };
+                }
+            }
+            return null;
+        }
+
+        function syncLiveChaseButtonVisual() {
+            const btn = document.querySelector('.dy-live-chase-btn');
+            if (!btn || !btn.isConnected) return;
+            if (liveChaseFlashTimer) return;
+            const on = !!prefs.liveFrameChase;
+            const bg = on ? 'rgba(254,44,85,0.22)' : 'rgba(255,255,255,0.08)';
+            const col = on ? '#ff4d6d' : '#ffffff';
+            const sh = on ? '0 0 6px rgba(254,44,85,0.4)' : 'none';
+            if (btn.style.background !== bg) btn.style.background = bg;
+            if (btn.style.color !== col) btn.style.color = col;
+            if (btn.style.boxShadow !== sh) btn.style.boxShadow = sh;
+            btn.setAttribute('aria-pressed', String(on));
+            const backlogText = (liveChaseLastBacklogSec !== null && Date.now() - liveChaseLastSampleAt < 12000) ? ('本地未渲染缓冲约 ' + liveChaseLastBacklogSec.toFixed(1) + 's') : '正在监测缓冲';
+            const tip = on
+                ? ('自动追直播已开启（' + backlogText + '）\n单击：立即重同步最新直播流\n面板开关：关闭自动追')
+                : ('追直播（单击立即重拉最新流）\n' + backlogText + '\n剩余 1–3s 为链路固有延迟');
+            if (btn.title !== tip) btn.title = tip;
+        }
+
+        function ensureLiveChaseBarButton() {
+            try {
+                const existing = document.querySelector('.dy-live-chase-slot');
+                if (!gateLoggedIn || !isLiveRouteOnly()) {
+                    if (existing) existing.remove();
+                    return;
+                }
+                const found = findLiveControlsLeftBar();
+                if (!found || !found.bar) return;
+                const { bar, anchorNode } = found;
+                let directAnchor = null;
+                for (const ch of bar.children) {
+                    if (ch.contains(anchorNode)) { directAnchor = ch; break; }
+                }
+                if (!directAnchor) return;
+                let wrap = existing && existing.parentElement === bar ? existing : null;
+                if (!wrap) {
+                    if (existing) existing.remove();
+                    wrap = document.createElement('div');
+                    wrap.className = 'douyin-player-icon dy-live-chase-slot';
+                    wrap.setAttribute('data-dy-chase-slot', '1');
+                    wrap.style.cssText = 'display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;';
+                    const btn = document.createElement('div');
+                    btn.className = 'dy-live-chase-btn';
+                    btn.setAttribute('role', 'button');
+                    btn.setAttribute('tabindex', '0');
+                    btn.textContent = '追';
+                    btn.style.cssText = 'pointer-events:auto;cursor:pointer;border-radius:4px;width:28px;height:26px;min-width:28px;font-size:14px;font-weight:700;line-height:26px;text-align:center;font-family:sans-serif;background:rgba(255,255,255,0.08);color:#fff;user-select:none;box-sizing:border-box;transition:transform 0.15s ease;';
+                    const stopEvt = e => { e.stopPropagation(); };
+                    btn.addEventListener('pointerdown', stopEvt);
+                    btn.addEventListener('pointerup', stopEvt);
+                    btn.addEventListener('mousedown', stopEvt);
+                    btn.addEventListener('mouseup', stopEvt);
+                    btn.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); });
+                    wrap.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+                    btn.addEventListener('click', e => {
+                        e.preventDefault(); e.stopPropagation();
+                        chaseLiveToLatestNow();
+                    });
+                    btn.addEventListener('keydown', e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault(); e.stopPropagation();
+                            chaseLiveToLatestNow();
+                        }
+                    });
+                    wrap.appendChild(btn);
+                }
+                const refIdx = parseFloat(directAnchor.dataset && directAnchor.dataset.index);
+                wrap.dataset.index = String((Number.isFinite(refIdx) ? refIdx : 1) + 0.01);
+                if (wrap.previousElementSibling !== directAnchor || wrap.parentElement !== bar) {
+                    directAnchor.insertAdjacentElement('afterend', wrap);
+                }
+                syncLiveChaseButtonVisual();
+            } catch (_) {}
+        }
+
+        function cleanupLiveChaseBarButton() {
+            clearInterval(liveChaseBarWatchTimer);
+            liveChaseBarWatchTimer = 0;
+            clearTimeout(liveChaseToastTimer);
+            liveChaseToastTimer = 0;
+            clearTimeout(liveChaseFlashTimer);
+            liveChaseFlashTimer = 0;
+            try { document.querySelectorAll('.dy-live-chase-slot').forEach(el => el.remove()); } catch (_) {}
+            try { document.getElementById('dy-live-chase-tip')?.remove(); } catch (_) {}
+        }
+
+        function startLiveChaseBarWatcher() {
+            cleanupLiveChaseBarButton();
+            ensureLiveChaseBarButton();
+            liveChaseBarWatchTimer = setInterval(ensureLiveChaseBarButton, 1500);
+        }
+
         const optFeatures = {
             vodQuality: {
                 label: '视频高画质',
@@ -7722,6 +8092,14 @@
                 configObj: OptimizerModule.LIVE_CONFIG,
                 configKey: 'blockIdlePause',
                 start: () => OptimizerModule.initLiveIdlePauseBlock()
+            },
+            liveFrameChase: {
+                label: '自动追直播',
+                desc: '积压超标自动重同步',
+                scope: 'live',
+                configObj: liveChaseConfig,
+                configKey: 'autoChase',
+                start: () => startLiveAutoChase()
             },
             liveHideTopBar: {
                 label: '隐藏顶部榜单',
@@ -7837,7 +8215,7 @@
             return isOptRunning(id) ? { text: '运行中', cls: 'on' } : { text: '已开启（启动中）', cls: 'idle' };
         }
 
-        const switchOrder = ['cleanerHide', 'cleanerOpacity', 'vodQuality', 'feedLiveQuality', 'feedLiveBgPlay', 'liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveHideTopBar', 'liveHideGiftBar'];
+        const switchOrder = ['cleanerHide', 'cleanerOpacity', 'vodQuality', 'feedLiveQuality', 'feedLiveBgPlay', 'liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveFrameChase', 'liveHideTopBar', 'liveHideGiftBar'];
         const uiRefs = new Map();
 
         function enhancePanelButtonHints() {
@@ -7986,6 +8364,7 @@ style.textContent = [
             liveDanmaku: '过滤送礼信息与福袋口令弹幕',
             liveGiftEffect: '自动屏蔽直播间礼物特效',
             liveIdlePause: '防长时间挂机弹窗暂停',
+            liveFrameChase: '单击「追」立即同步｜开关自动重同步',
             liveHideTopBar: '隐藏右上榜单，保留主播信息',
             liveHideGiftBar: '隐藏底部礼物栏，送礼时关闭'
         };
@@ -8015,7 +8394,7 @@ style.textContent = [
                 },
                 {
                     caption: '直播间', scopeType: 'live',
-                    items: ['liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveHideTopBar', 'liveHideGiftBar'].map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
+                    items: ['liveQuality', 'liveDanmaku', 'liveGiftEffect', 'liveIdlePause', 'liveFrameChase', 'liveHideTopBar', 'liveHideGiftBar'].map(id => ({ id, label: optFeatures[id].label, desc: optFeatures[id].desc }))
                 }
             ];
 
@@ -8157,6 +8536,7 @@ style.textContent = [
                 if (g.tag.hidden === showTag) g.tag.hidden = !showTag;
             }
             applyPanelTabMode();
+            syncLiveChaseButtonVisual();
         }
 
         let cleanerBooted = false;
@@ -8220,6 +8600,7 @@ style.textContent = [
                 mountSwitchPanel();
             }
             for (const id of optFeatureIds) startOptFeature(id);
+            startLiveChaseBarWatcher();
             syncSwitchUI();
             if (pendingBallAfterLogin) {
                 pendingBallAfterLogin = false;
@@ -8229,6 +8610,7 @@ style.textContent = [
 
         function stopAllOnLogout() {
             gateLoggedIn = false;
+            cleanupLiveChaseBarButton();
             for (const id of optFeatureIds) {
                 if (isOptRunning(id)) stopOptFeature(id);
             }
